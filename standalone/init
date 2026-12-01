@@ -1,0 +1,20 @@
+#!/bin/sh
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+[ -c /dev/ttyS0 ] || mount -t devtmpfs devtmpfs /dev
+exec </dev/ttyS0 >/dev/ttyS0 2>&1
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mkdir -p /mnt/exchange
+if stty -F /dev/ttyS1 raw -echo; then
+    /sbin/linuxpdf-exchange </dev/ttyS1 >/dev/ttyS1 &
+fi
+mkdir -p /dev/pts
+mount -t devpts devpts /dev/pts
+hostname linuxpdf
+ip link set lo up
+export HOME=/root TERM=dumb
+cd /root
+stty cols 80 rows 21
+echo "Alpine $(cat /etc/alpine-release) / $(apk --print-arch)"
+echo 'ttyS0::respawn:-/bin/sh' > /etc/inittab
+exec /sbin/init

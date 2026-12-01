@@ -37,9 +37,49 @@ The `build.sh` script will download Emscripten `1.39.20` automatically. You must
 
 The generated files will be in the `out/` directory. Then you can run `(cd out; python3 -m http.server)` to serve the files on a web server.
 
+## Offline Alpine x86 in Chrome's built-in PDF viewer
+
+Build from the repository root with Python 3, curl, `mke2fs` (e2fsprogs), and the Python environment described above.
+
+```sh
+./build.sh ish-x86-standalone
+```
+
+Open `out/ish-x86-standalone.pdf` directly in desktop Chrome with its built-in PDF viewer and PDF JavaScript enabled. The first build downloads the pinned inputs. The finished PDF runs from a local file, including with the browser offline. No reader server, extension, or QEMU installation is required on the viewing computer. Keep the tab visible during boot and wait for the `linuxpdf:/#` prompt. Cold boot took a few minutes in the Chrome 158 test on macOS.
+
+Type in **Command**. Press **Enter** to send the whole draft or **Shift+Enter** to insert a new line. With text selected, click **Send** to submit the draft. The two rows of terminal keys send directly to the guest. Tap **Ctrl** or **Alt**, then type a character or tap another terminal key. Tap the same modifier again to cancel. **Ctrl-C** interrupts the foreground program. Try these commands one line at a time.
+
+```sh
+cat /etc/alpine-release
+apk --print-arch
+echo hello > /tmp/check && cat /tmp/check
+ping -c 1 127.0.0.1
+```
+
+The expected results include `3.23.8`, `x86`, `hello`, and a loopback reply. The serial terminal supports line-oriented shell commands. Select **Expand terminal** for a larger terminal page with its own keyboard input. For window full screen, use Ctrl+Command+F on macOS or F11 on Windows/Linux. **Controls** brings back the extra keys. CPU-intensive work is slow under PDFium's JavaScript interpreter. The embedded historical v86 core implements a subset of x86 instructions, so some third-party binaries can require instructions it lacks.
+
+The PDF contains the JavaScript CPU interpreter from [v86 before its WebAssembly migration](https://github.com/copy/v86/tree/e3a2ad90b12f1a3916d75aa69485be1697171100), the Linux 6.8.12 kernel and the Alpine x86 minirootfs. The builder unpacks the kernel and removes its bundled Buildroot initramfs so Linux boots the Alpine tree. Run `node tests/standalone.cjs` to test the built PDF.
+
+### Memory, storage and file exchange
+
+Both x86 builds default to 256 MiB of guest RAM and a separate 256 MiB VirtIO system disk. Alpine mounts the writable disk at `/`. Run `free -m`, `df -h /` and `cat /sys/block/vda/size` (524288 sectors of 512 bytes). Linux reserves some RAM and the filesystem uses some disk space for metadata. Every load creates a fresh disk. Export anything you want to keep before reloading.
+
+Build the standalone PDF with `./build.sh ish-x86-standalone --memory-mib 512` for a larger guest. In the networked reader use `/?ram=512` when starting a session. Supported RAM sizes are 128, 192, 256, 384 and 512 MiB.
+
+The standalone PDF's **File exchange** page works with the offline `file-exchange.html` next to the built PDF. A copy of the helper is also attached to the PDF. Open the helper in Chrome.
+
+- **Computer to Alpine** — choose a file in the helper, copy the transfer code, paste it into the PDF and click **Import**. The file appears in `/mnt/exchange`.
+- **Alpine to computer** — copy a file into `/mnt/exchange`, enter its filename in the PDF, and click **Export**. Copy the generated code into the helper and click **Save file**.
+
+Wait for the transfer status before copying the result. The PDF transfers binary files over the guest's second serial port. The command shell stays available on the first port.
+
+### Networking in the standalone PDF
+
+Guest programs can communicate with each other on `127.0.0.1`. A TCP listener and client inside the guest exchanged data with Chrome in offline mode. In a local PDF opened in desktop Chrome 158 on macOS, document JavaScript reported `fetch`, `XMLHttpRequest`, `WebSocket`, and `Net.HTTP` as undefined. The viewer exposes `submitForm`, but its submission handler does not deliver the response to the document. See the form-response probe below. The standalone guest has no external network interface. To download packages, connect to a LAN host, or forward a TCP/UDP port, use the networked reader and its own PDF below. [Chromium form response handler](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/pdf/pdf_view_web_plugin.cc#1409)
+
 ## Networked Alpine x86 in the project PDF reader
 
-Run these commands from the repository root on Linux. Use the Python environment from the build instructions above, curl, Node.js 24 with npm, and `qemu-system-i386` with its user-mode networking backend (Debian/Ubuntu package `qemu-system-x86`).
+Run these commands from the repository root on Linux or macOS. Use the Python environment from the build instructions above, curl, `mke2fs`, Node.js 24 or newer with npm, and `qemu-system-i386` with its user-mode networking backend (Debian/Ubuntu package `qemu-system-x86`, Homebrew package `qemu`).
 
 ```sh
 ./build.sh ish-x86
@@ -48,6 +88,10 @@ node reader/server.mjs --pdf out/ish-x86.pdf
 ```
 
 Open the printed local URL in Chromium. The reader uses PDF.js to render the page, boots its embedded kernel and Alpine 3.23.8 x86 minirootfs with v86, and places the serial terminal in the PDF's terminal field. The x86 CPU runs in the browser. The local server bridges the guest's virtio Ethernet frames over WebSocket to QEMU user-mode NAT. One reader tab can use the relay at a time. Closing or reloading the tab discards the guest's in-memory filesystem.
+
+Use **Command** below the terminal to compose a draft. **Shift+Enter** inserts a new line and **Enter** sends the whole draft. Click the terminal for direct keyboard input in interactive programs. The two rows of extra keys use the same layout and one-shot Ctrl/Alt shortcuts as the standalone PDF.
+
+**Full screen** centers and scales the terminal, keeps the command field and extra keys visible, and returns keyboard focus to the terminal. **File exchange** opens the computer file picker for uploads and lists regular files in `/mnt/exchange` for download. Copy a guest file there and click **Refresh** if the dialog is already open. Both transfers stay in the browser and work with the local reader while the internet is disconnected.
 
 In the PDF terminal, run `apk --print-arch` (expected `x86`), `nslookup dl-cdn.alpinelinux.org`, then `apk update && apk add openssh-client && ssh -V`. Alpine x86 packages use the same 32-bit architecture as iSH. The guest uses its own Linux kernel and Alpine release. Match package versions and library dependencies when copying individual executables from iSH.
 

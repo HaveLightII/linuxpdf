@@ -1,0 +1,33 @@
+#!/bin/sh
+# Dedicated serial port. Transfers never consume the interactive shell's stdin.
+cd /mnt/exchange || exit 1
+work=$(mktemp -d ./.exchange.XXXXXX) || exit 1
+trap 'rm -rf "$work"' EXIT
+echo READY
+while IFS=' ' read -r op encoded size; do
+    name=$(printf '%s' "$encoded" | base64 -d) || { echo 'ERR Invalid name'; continue; }
+    case "$name" in ''|.|..|*/*) echo 'ERR Invalid name'; continue ;; esac
+    case "$op" in
+        PUT)
+            if [ -e "./$name" ] || [ -L "./$name" ]; then echo 'ERR File already exists'; continue; fi
+            # Acknowledge bounded chunks on ttyS1 while decoding directly to disk.
+            exec 3>&1
+            while :; do
+                echo NEXT >&3
+                IFS= read -r line && [ "$line" != "." ] || break
+                printf '%s\n' "$line" || break
+            done | base64 -d > "$work/file"
+            decoded=$?
+            exec 3>&-
+            if [ "$decoded" = 0 ] && [ "$(wc -c < "$work/file" | tr -d ' ')" = "$size" ] &&
+                    ln "$work/file" "./$name"; then echo OK; else echo 'ERR Upload failed'; fi
+            rm -f "$work/file"
+            ;;
+        GET)
+            if [ ! -f "./$name" ] || [ -L "./$name" ]; then echo 'ERR Regular file not found'; continue; fi
+            echo "DATA $(wc -c < "./$name" | tr -d ' ')"
+            if base64 "./$name"; then echo .; else echo 'ERR Read failed'; fi
+            ;;
+        *) echo 'ERR Unknown request' ;;
+    esac
+done

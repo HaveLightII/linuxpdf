@@ -1,0 +1,20 @@
+#!/bin/sh
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /newroot
+count=0
+while [ ! -b /dev/vda ] && [ "$count" -lt 30 ]; do
+    sleep 1
+    count=$((count + 1))
+done
+if ! mount -t ext4 -o minixdf /dev/vda /newroot && ! mount -t ext2 /dev/vda /newroot; then
+    echo 'Alpine system disk unavailable; continuing in the initial RAM filesystem.'
+    exec /sbin/linuxpdf-init
+fi
+for item in /*; do
+    case "$item" in /dev|/newroot|/proc|/sys|/init) continue ;; esac
+    cp -a "$item" /newroot/ || exit 1
+done
+mkdir -p /newroot/dev /newroot/proc /newroot/sys
+mount --move /dev /newroot/dev || exit 1
+exec switch_root /newroot /sbin/linuxpdf-init

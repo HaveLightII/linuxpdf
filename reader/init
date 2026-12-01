@@ -1,8 +1,10 @@
 #!/bin/sh
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-mount -t devtmpfs devtmpfs /dev
+[ -c /dev/ttyS0 ] || mount -t devtmpfs devtmpfs /dev
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
+mkdir -p /mnt/exchange
+mount -t 9p -o trans=virtio,version=9p2000.L,cache=none host9p /mnt/exchange || echo 'File exchange mount failed'
 mkdir -p /dev/pts
 mount -t devpts devpts /dev/pts
 hostname linuxpdf

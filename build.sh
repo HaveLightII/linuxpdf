@@ -7,6 +7,11 @@ if [ "${1:-}" = "ish-x86" ]; then
   exec .venv/bin/python reader/build_image.py
 fi
 
+if [ "${1:-}" = "ish-x86-standalone" ]; then
+  shift
+  exec .venv/bin/python -m standalone.build_pdf "$@"
+fi
+
 BITS="32"
 
 if [ ! -d "./emsdk" ]; then

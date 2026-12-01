@@ -6,6 +6,32 @@
 <link rel="stylesheet" href="/xterm.css">
 <link rel="stylesheet" href="/style.css">
 <header><strong>LinuxPDF reader</strong><output id="status">Opening document…</output><a href="/guest.pdf" download="ish-x86.pdf">Download PDF</a></header>
-<main><section id="page" aria-label="PDF page 1"><canvas></canvas><div id="terminal" aria-label="Alpine terminal"></div></section></main>
+<main>
+  <nav id="terminal-tools" aria-label="Terminal controls">
+    <button id="fullscreen" type="button" aria-pressed="false" disabled>Full screen</button>
+    <button id="files" type="button" disabled>File exchange</button>
+  </nav>
+  <section id="page" aria-label="PDF page 1"><canvas></canvas><div id="terminal" aria-label="Alpine terminal"></div></section>
+  <div id="extra-keys" role="group" aria-label="Terminal keys"></div>
+  <form id="command-form">
+    <label for="command">Command</label>
+    <textarea id="command" rows="2" spellcheck="false" autocapitalize="off" aria-describedby="command-keys" disabled></textarea>
+    <button type="submit" disabled>Send</button>
+    <small id="command-keys">Enter to send. Shift+Enter for a new line.</small>
+  </form>
+  <dialog id="exchange" aria-labelledby="exchange-title">
+    <h2 id="exchange-title">File exchange</h2>
+    <p>Uploads appear in <code>/mnt/exchange</code>. To download another Alpine file, copy it into this directory.</p>
+    <label for="upload">Computer to Alpine</label>
+    <input id="upload" type="file" disabled>
+    <label for="guest-files">Alpine to computer</label>
+    <select id="guest-files" size="5" aria-label="Files in /mnt/exchange"></select>
+    <div><button id="refresh-files" type="button">Refresh</button> <button id="download" type="button" disabled>Download file</button></div>
+    <p id="file-status" role="status"></p>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+</main>
+<script src="/system-disk.js"></script>
+<script src="/terminal-keys.js"></script>
 <script type="module" src="/reader.mjs"></script>
 </html>

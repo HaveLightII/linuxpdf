@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alpine file exchange</title>
+<style>
+body{max-width:40rem;margin:3rem auto;padding:0 1rem;font:16px system-ui,sans-serif;color:#202c36}
+label{display:block;font-weight:600} textarea{box-sizing:border-box;width:100%;margin:.5rem 0;font:14px monospace}
+button,input{font:inherit} button{padding:.4rem .8rem} output{display:block;margin:1rem 0}
+</style>
+<h1>Alpine file exchange</h1>
+<p>To upload, choose a file, copy its transfer code, then paste it into the PDF and click <b>Import</b>.</p>
+<input type="file" id="file" aria-label="Choose a computer file">
+<p>To download, click <b>Export</b> in the PDF, copy its transfer code here, then click <b>Save file</b>.</p>
+<label for="packet">Transfer code</label><textarea id="packet" rows="5" spellcheck="false"></textarea>
+<button id="copy">Copy code</button> <button id="save">Save file</button><output id="message" role="status"></output>
+<script>
+/* FILE PACKET */
+const packet = document.querySelector("#packet"), message = document.querySelector("#message");
+document.querySelector("#file").onchange = async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+        packet.value = filePacket(file.name, file.size, new Uint8Array(await file.arrayBuffer()).toBase64());
+        packet.select(); message.textContent = "Ready to copy.";
+    } catch (err) { packet.value = ""; message.textContent = err.message; }
+};
+document.querySelector("#copy").onclick = async () => {
+    packet.select();
+    try { await navigator.clipboard.writeText(packet.value); message.textContent = "Copied."; }
+    catch { message.textContent = "Press Ctrl+C or Command+C to copy the selected code."; }
+};
+document.querySelector("#save").onclick = () => {
+    try {
+        const {name, data} = parsePacket(packet.value);
+        const url = URL.createObjectURL(new Blob([Uint8Array.fromBase64(data)], {type:"application/octet-stream"}));
+        const link = document.createElement("a");
+        link.href = url; link.download = name; link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+        message.textContent = "Download started for " + name;
+    } catch (err) { message.textContent = err.message; }
+};
+</script></html>

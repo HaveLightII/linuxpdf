@@ -39,18 +39,40 @@ jobs:
         if: steps.version.outputs.tag != ''
         with:
           python-version: '3.13'
+      - uses: actions/setup-node@v4
+        if: steps.version.outputs.tag != '' && hashFiles('version.json') != ''
+        with:
+          node-version: '26'
+      - name: Verify release version
+        if: steps.version.outputs.tag != '' && hashFiles('version.json') != ''
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          jq -e --arg tag "$TAG" '
+            "v" + .version == $tag and
+            (.versionCode | type == "number" and . > 0 and floor == .)
+          ' version.json
       - name: Build Alpine x86 PDF
         if: steps.version.outputs.tag != ''
         run: |
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt
           ./build.sh ish-x86
-      - name: Publish PDF
+      - name: Build and test standalone Alpine x86 PDF
+        if: steps.version.outputs.tag != '' && hashFiles('standalone/build_pdf.py') != ''
+        run: |
+          ./build.sh ish-x86-standalone
+          node tests/standalone.cjs
+      - name: Publish release assets
         if: steps.version.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
-          gh release create "$TAG" out/ish-x86.pdf \
+          assets=(out/ish-x86.pdf)
+          if [[ -f standalone/build_pdf.py ]]; then
+            assets+=(out/ish-x86-standalone.pdf out/file-exchange.html)
+          fi
+          gh release create "$TAG" "${assets[@]}" \
             --verify-tag --title "LinuxPDF $TAG" \
             --notes-file ".github/releases/$TAG.md"

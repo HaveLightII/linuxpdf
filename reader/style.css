@@ -6,3 +6,27 @@ main { overflow: auto; padding: 24px; }
 #page { position: relative; margin: auto; width: max-content; background: white; box-shadow: 0 2px 10px #0002; }
 canvas { display: block; }
 #terminal { position: absolute; background: #141414; overflow: hidden; }
+#command-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem .7rem; max-width: 900px; margin: .8rem auto 0; }
+#command-form label, #command-keys { grid-column: 1 / -1; }
+#command { resize: vertical; font: 14px monospace; padding: .4rem; }
+#command-form button { padding: 0 1.2rem; }
+#extra-keys { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; max-width: 900px; margin: .6rem auto 0; }
+#extra-keys button { min-height: 40px; padding: 0; font: inherit; background: white; color: #202c36; border: 1px solid #8c9aa3; border-radius: 4px; }
+#extra-keys button[aria-pressed="true"] { background: #195a77; color: white; }
+#terminal-tools { display: flex; justify-content: end; gap: .5rem; max-width: 900px; margin: 0 auto .5rem; }
+#terminal-tools button, #exchange button { padding: .45rem .8rem; }
+main:fullscreen { display: flex; flex-direction: column; background: #141414; color: white; padding: .5rem; overflow: auto; }
+main:fullscreen #terminal-tools, main:fullscreen #extra-keys, main:fullscreen #command-form { width: 100%; max-width: none; }
+main:fullscreen #page { flex: 1; min-height: 100px; width: 100%; background: #141414; }
+main:fullscreen canvas { display: none; }
+main:fullscreen #terminal { inset: 0 !important; width: auto !important; height: auto !important; display: grid; place-content: center; }
+main:fullscreen #command { resize: none; }
+@media (max-height: 560px) {
+    main:fullscreen #extra-keys button { min-height: 26px; }
+    main:fullscreen #command-keys { display: none; }
+}
+#exchange { inline-size: min(30rem, 92vw); border: 0; border-radius: .5rem; padding: 1.5rem; }
+#exchange::backdrop { background: #18232aba; }
+#exchange h2 { margin-top: 0; }
+#exchange label { display: block; font-weight: 600; margin: 1rem 0 .5rem; }
+#exchange select { width: 100%; margin-bottom: .4rem; }

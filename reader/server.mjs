@@ -31,6 +31,9 @@ await stat(doc);
 const routes = new Map([
     ["/", ["index.html", "text/html"]],
     ["/reader.mjs", ["reader.mjs", "text/javascript"]],
+    ["/system-disk.js", ["system-disk.js", "text/javascript"]],
+    ["/terminal-keys.js", ["terminal-keys.js", "text/javascript"]],
+    ["/extra-keys.json", ["extra-keys.json", "application/json"]],
     ["/style.css", ["style.css", "text/css"]],
     ["/pdf.mjs", ["node_modules/pdfjs-dist/build/pdf.mjs", "text/javascript"]],
     ["/pdf.worker.mjs", ["node_modules/pdfjs-dist/build/pdf.worker.mjs", "text/javascript"]],
@@ -43,7 +46,7 @@ const routes = new Map([
 ]);
 
 const server = http.createServer(async (req, res) => {
-    const file = routes.get(req.url);
+    const file = routes.get(req.url.split("?", 1)[0]);
     if (req.headers.host !== host || req.method !== "GET" || !file) {
         res.writeHead(404).end();
         return;

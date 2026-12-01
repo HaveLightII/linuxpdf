@@ -1,7 +1,9 @@
 """Build the x86 guest as a one-page PDF with embedded kernel and initramfs."""
+import base64
 import gzip
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import stat
@@ -13,6 +15,13 @@ from pdfrw import PdfArray, PdfDict, PdfName, PdfString, PdfWriter
 
 CACHE = Path("build/ish-x86")
 RELEASE = "3.23.8"
+
+
+def release_info():
+    release = json.loads((Path(__file__).resolve().parents[1] / "version.json").read_text())
+    version, code = release["version"], str(release["versionCode"])
+    return PdfDict(indirect=True, Producer=PdfString.encode(f"LinuxPDF {version} (build {code})"),
+                   LinuxPDFVersion=PdfString.encode(version), LinuxPDFVersionCode=PdfString.encode(code))
 
 
 def download(name, url, sha256):
@@ -28,7 +37,7 @@ def download(name, url, sha256):
     return path
 
 
-def initramfs(rootfs):
+def initramfs(rootfs, init=Path("reader/init"), *, compressed=True, console_device=(5, 1), exchange=None):
     archive = io.BytesIO()
     inode = 0
 
@@ -57,10 +66,14 @@ def initramfs(rootfs):
             else:
                 raise ValueError(f"Unexpected rootfs entry: {name}")
             entry(name, kind | item.mode, data, item.uid, item.gid)
-    entry("dev/console", stat.S_IFCHR | 0o600, major=5, minor=1)
-    entry("init", stat.S_IFREG | 0o755, Path("reader/init").read_bytes())
+    major, minor = console_device
+    entry("dev/console", stat.S_IFCHR | 0o600, major=major, minor=minor)
+    entry("init", stat.S_IFREG | 0o755, Path("reader/disk-init").read_bytes())
+    entry("sbin/linuxpdf-init", stat.S_IFREG | 0o755, init.read_bytes())
+    if exchange:
+        entry("sbin/linuxpdf-exchange", stat.S_IFREG | 0o755, exchange.read_bytes())
     entry("TRAILER!!!", 0)
-    return gzip.compress(archive.getvalue(), mtime=0)
+    return gzip.compress(archive.getvalue(), mtime=0) if compressed else archive.getvalue()
 
 
 def attachment(name, data):
@@ -68,14 +81,39 @@ def attachment(name, data):
     return PdfDict(Type=PdfName.Filespec, F=PdfString.encode(name), EF=PdfDict(F=stream))
 
 
-def main():
+def system_disk():
+    """Store only the nonzero 4 KiB blocks of a freshly formatted 256 MiB disk."""
+    size = 256 * 1024 * 1024
+    blocks = []
+    with tempfile.TemporaryDirectory(dir=CACHE) as tmp:
+        path = Path(tmp) / "alpine.ext2"
+        with path.open("wb") as output:
+            output.truncate(size)
+        subprocess.run(["mke2fs", "-q", "-F", "-t", "ext2", "-b", "4096", "-i", "16384", "-m", "0",
+                        "-L", "Alpine", str(path)], check=True)
+        with path.open("rb") as disk:
+            zero = bytes(4096)
+            for offset in range(0, size, len(zero)):
+                block = disk.read(len(zero))
+                if block != zero:
+                    blocks.append([offset, base64.b64encode(block).decode("ascii")])
+    return {"size": size, "blocks": blocks}
+
+
+def guest_images():
     CACHE.mkdir(parents=True, exist_ok=True)
     kernel = download("bzImage", "https://i.copy.sh/buildroot-bzimage68.bin",
                       "507a759c70ab7a490a233be454d0b5b88bc667956a410b531cb4edc091e2eb1c")
     rootfs = download("rootfs.tar.gz",
                       f"https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/x86/alpine-minirootfs-{RELEASE}-x86.tar.gz",
                       "2e8ba8a8801fb74cd0d32ab8ba8bae3f6ba9f271ed6a086f5ce4cb0226ee4ed4")
-    assets = {"bzImage": kernel.read_bytes(), "initrd.gz": initramfs(rootfs)}
+    return kernel, rootfs
+
+
+def main():
+    kernel, rootfs = guest_images()
+    assets = {"bzImage": kernel.read_bytes(), "initrd.gz": initramfs(rootfs),
+              "system-disk.json": json.dumps(system_disk(), separators=(",", ":")).encode()}
     bios_url = "https://raw.githubusercontent.com/copy/v86/3d290f2/bios"
     for name, digest in [
         ("seabios.bin", "73e3f359102e3a9982c35fce98eb7cd08f18303ac7f1ba6ebfbe6cdc1c244d98"),
@@ -95,6 +133,7 @@ def main():
     page.Annots = PdfArray([terminal])
     writer = PdfWriter()
     writer.addpage(page)
+    writer.trailer.Info = release_info()
     catalog = writer.trailer.Root
     catalog.AcroForm = PdfDict(Fields=page.Annots)
     names = PdfArray()
