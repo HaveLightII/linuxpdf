@@ -3,6 +3,10 @@
 set -e
 set -x
 
+if [ "${1:-}" = "ish-x86" ]; then
+  exec .venv/bin/python reader/build_image.py
+fi
+
 BITS="32"
 
 if [ ! -d "./emsdk" ]; then

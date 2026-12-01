@@ -1,0 +1,8 @@
+* { box-sizing: border-box; }
+body { margin: 0; color: #202c36; background: #e4e8ea; font: 15px system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 1.3rem; padding: 1rem 4vw; background: white; }
+header a { margin-left: auto; color: #195a77; }
+main { overflow: auto; padding: 24px; }
+#page { position: relative; margin: auto; width: max-content; background: white; box-shadow: 0 2px 10px #0002; }
+canvas { display: block; }
+#terminal { position: absolute; background: #141414; overflow: hidden; }

@@ -1,0 +1,28 @@
+name: Publish LinuxPDF release
+
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Build Alpine x86 PDF
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -r requirements.txt
+          ./build.sh ish-x86
+      - name: Publish PDF
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/ish-x86.pdf \
+            --verify-tag --title "LinuxPDF $GITHUB_REF_NAME" \
+            --notes-file ".github/releases/$GITHUB_REF_NAME.md"

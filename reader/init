@@ -1,0 +1,17 @@
+#!/bin/sh
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mkdir -p /dev/pts
+mount -t devpts devpts /dev/pts
+hostname linuxpdf
+ip link set lo up
+ip link set eth0 up && ip addr add 10.0.2.15/24 dev eth0 && ip route add default via 10.0.2.2
+echo 'nameserver 10.0.2.3' > /etc/resolv.conf
+export HOME=/root TERM=xterm
+cd /root
+echo "Alpine $(cat /etc/alpine-release) / $(apk --print-arch)"
+ping -c 1 -W 1 10.0.2.2 >/dev/null 2>&1 &
+echo 'ttyS0::respawn:-/bin/sh' > /etc/inittab
+exec /sbin/init

@@ -2,6 +2,7 @@
 /.venv/
 /out/
 /build
+/reader/node_modules/
 
 *.js.d
 *.js.o
