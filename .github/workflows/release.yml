@@ -3,6 +3,14 @@ name: Publish LinuxPDF release
 on:
   push:
     tags: ['v*']
+    branches: [main]
+    paths:
+      - '.github/workflows/release.yml'
+      - '.github/releases/*.md'
+
+concurrency:
+  group: publish-linuxpdf
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -11,18 +19,38 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Select tagged version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag=$(git tag --merged HEAD --sort=-v:refname --list 'v*' | head -1)
+          fi
+          if [[ -n "$tag" ]] && ! gh release view "$tag" >/dev/null 2>&1; then
+            git checkout --detach "refs/tags/$tag"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-python@v5
+        if: steps.version.outputs.tag != ''
         with:
           python-version: '3.13'
       - name: Build Alpine x86 PDF
+        if: steps.version.outputs.tag != ''
         run: |
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt
           ./build.sh ish-x86
       - name: Publish PDF
+        if: steps.version.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          gh release create "$GITHUB_REF_NAME" out/ish-x86.pdf \
-            --verify-tag --title "LinuxPDF $GITHUB_REF_NAME" \
-            --notes-file ".github/releases/$GITHUB_REF_NAME.md"
+          gh release create "$TAG" out/ish-x86.pdf \
+            --verify-tag --title "LinuxPDF $TAG" \
+            --notes-file ".github/releases/$TAG.md"
