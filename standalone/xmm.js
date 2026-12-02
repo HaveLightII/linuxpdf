@@ -25,6 +25,27 @@ function xmmMove(cpu, store) {
     }
 }
 for (const table of [CPU.prototype.table0F_16, CPU.prototype.table0F_32]) {
+    // The old core handles only the MMX form of PUNPCKLDQ.
+    const unpackMmx = table[0x62];
+    table[0x62] = cpu => {
+        const prefix = cpu.prefixes & (PREFIX_MASK_REP | PREFIX_MASK_OPSIZE);
+        if (!prefix) return unpackMmx(cpu);
+        if (prefix !== PREFIX_66) return cpu.trigger_ud();
+        cpu.task_switch_test_mmx();
+        cpu.read_modrm_byte();
+        const source = cpu.read_xmm_mem128s();
+        const dest = cpu.read_xmm128s();
+        cpu.write_xmm128s(dest[0], source[0], dest[1], source[1]);
+    };
+    // PUNPCKLQDQ, used during libstdc++ initialization on Alpine x86.
+    table[0x6c] = cpu => {
+        if ((cpu.prefixes & (PREFIX_MASK_REP | PREFIX_MASK_OPSIZE)) !== PREFIX_66) return cpu.trigger_ud();
+        cpu.task_switch_test_mmx();
+        cpu.read_modrm_byte();
+        const source = cpu.read_xmm_mem128s();
+        const dest = cpu.read_xmm128s();
+        cpu.write_xmm128s(dest[0], dest[1], source[0], source[1]);
+    };
     table[0x10] = cpu => xmmMove(cpu, false);
     table[0x11] = cpu => xmmMove(cpu, true);
 }

@@ -62,7 +62,7 @@ The PDF contains the JavaScript CPU interpreter from [v86 before its WebAssembly
 
 ### Memory, storage and file exchange
 
-Both x86 builds default to 256 MiB of guest RAM and a separate 256 MiB VirtIO system disk. Alpine mounts the writable disk at `/`. Run `free -m`, `df -h /` and `cat /sys/block/vda/size` (524288 sectors of 512 bytes). Linux reserves some RAM and the filesystem uses some disk space for metadata. Every load creates a fresh disk. Export anything you want to keep before reloading.
+Both x86 builds default to 256 MiB of guest RAM and a separate 512 MiB VirtIO system disk. Alpine mounts the writable disk at `/`. Run `free -m`, `df -h /` and `cat /sys/block/vda/size` (1048576 sectors of 512 bytes). Linux reserves some RAM and the filesystem uses some disk space for metadata. Every load creates a fresh disk. Export anything you want to keep before reloading.
 
 Build the standalone PDF with `./build.sh ish-x86-standalone --memory-mib 512` for a larger guest. In the networked reader use `/?ram=512` when starting a session. Supported RAM sizes are 128, 192, 256, 384 and 512 MiB.
 
@@ -94,6 +94,18 @@ Use **Command** below the terminal to compose a draft. **Shift+Enter** inserts a
 **Full screen** centers and scales the terminal, keeps the command field and extra keys visible, and returns keyboard focus to the terminal. **File exchange** opens the computer file picker for uploads and lists regular files in `/mnt/exchange` for download. Copy a guest file there and click **Refresh** if the dialog is already open. Both transfers stay in the browser and work with the local reader while the internet is disconnected.
 
 In the PDF terminal, run `apk --print-arch` (expected `x86`), `nslookup dl-cdn.alpinelinux.org`, then `apk update && apk add openssh-client && ssh -V`. Alpine x86 packages use the same 32-bit architecture as iSH. The guest uses its own Linux kernel and Alpine release. Match package versions and library dependencies when copying individual executables from iSH.
+
+### Compile C++ and run iSH executables
+
+In the networked reader, upload a source file such as `hello.cpp` with **File exchange**, then run:
+
+```sh
+apk add --no-cache g++
+g++ -std=c++17 /mnt/exchange/hello.cpp -o /tmp/hello
+/tmp/hello
+```
+
+Both x86 images include Alpine's musl loader, `libstdc++` and `libgcc`. Upload a 32-bit x86 Linux ELF from iSH and run it by its path, for example `/mnt/exchange/hello`. File exchange sets the owner's execute bit on ELF uploads. In the standalone PDF, programs that use `std::random_device` may wait at startup while the guest kernel gathers entropy. Keep the PDF active during this wait. For a dynamically linked program that still fails to load, run `ldd /mnt/exchange/hello` to identify additional libraries it needs.
 
 ### Incoming TCP and UDP
 

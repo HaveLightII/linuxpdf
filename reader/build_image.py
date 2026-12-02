@@ -51,6 +51,12 @@ def initramfs(rootfs, init=Path("reader/init"), *, compressed=True, console_devi
         archive.write(data)
         archive.write(bytes(-archive.tell() % 4))
 
+    # The network reader's kernel also unpacks a built-in Buildroot tree at /.
+    # Stage Alpine separately so no uClibc binaries or libraries reach its disk.
+    for directory in ("alpine", "bin", "lib", "dev"):
+        entry(directory, stat.S_IFDIR | 0o755)
+    entry("bin/busybox", stat.S_IFLNK | 0o777, b"/alpine/bin/busybox")
+    entry("lib/ld-musl-i386.so.1", stat.S_IFLNK | 0o777, b"/alpine/lib/ld-musl-i386.so.1")
     with tarfile.open(rootfs) as tar:
         for item in tar:
             name = item.name.removeprefix("./")
@@ -65,13 +71,33 @@ def initramfs(rootfs, init=Path("reader/init"), *, compressed=True, console_devi
                 kind, data = stat.S_IFREG, tar.extractfile(item).read()
             else:
                 raise ValueError(f"Unexpected rootfs entry: {name}")
-            entry(name, kind | item.mode, data, item.uid, item.gid)
+            entry("alpine/" + name, kind | item.mode, data, item.uid, item.gid)
+    # Keep the offline runtime last on musl's search path. Libraries installed
+    # by apk later take precedence and remain entirely under package management.
+    runtime_dir = "alpine/usr/lib/linuxpdf"
+    entry(runtime_dir, stat.S_IFDIR | 0o755)
+    entry("alpine/etc/ld-musl-i386.path", stat.S_IFREG | 0o644,
+          b"/lib:/usr/local/lib:/usr/lib:/usr/lib/linuxpdf\n")
+    for package, digest in [
+        ("libgcc-15.2.0-r2.apk", "ffd1f0472d36b8178499769235f83204421f905515ecf3726f919503254ec259"),
+        ("libstdc++-15.2.0-r2.apk", "d3dfff6eeadf9d93c1348433c2afed6a3fc895f5516c46bc39b9df00cff31278"),
+    ]:
+        runtime = download(package, f"https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86/{package}", digest)
+        with tarfile.open(runtime, ignore_zeros=True) as tar:
+            for member in tar:
+                if Path(member.name).parent != Path("usr/lib"):
+                    continue
+                dest = f"{runtime_dir}/{Path(member.name).name}"
+                if member.issym():
+                    entry(dest, stat.S_IFLNK | member.mode, member.linkname.encode())
+                elif member.isfile():
+                    entry(dest, stat.S_IFREG | member.mode, tar.extractfile(member).read())
     major, minor = console_device
     entry("dev/console", stat.S_IFCHR | 0o600, major=major, minor=minor)
     entry("init", stat.S_IFREG | 0o755, Path("reader/disk-init").read_bytes())
-    entry("sbin/linuxpdf-init", stat.S_IFREG | 0o755, init.read_bytes())
+    entry("alpine/sbin/linuxpdf-init", stat.S_IFREG | 0o755, init.read_bytes())
     if exchange:
-        entry("sbin/linuxpdf-exchange", stat.S_IFREG | 0o755, exchange.read_bytes())
+        entry("alpine/sbin/linuxpdf-exchange", stat.S_IFREG | 0o755, exchange.read_bytes())
     entry("TRAILER!!!", 0)
     return gzip.compress(archive.getvalue(), mtime=0) if compressed else archive.getvalue()
 
@@ -82,8 +108,8 @@ def attachment(name, data):
 
 
 def system_disk():
-    """Store only the nonzero 4 KiB blocks of a freshly formatted 256 MiB disk."""
-    size = 256 * 1024 * 1024
+    """Store only the nonzero 4 KiB blocks of a freshly formatted 512 MiB disk."""
+    size = 512 * 1024 * 1024
     blocks = []
     with tempfile.TemporaryDirectory(dir=CACHE) as tmp:
         path = Path(tmp) / "alpine.ext2"

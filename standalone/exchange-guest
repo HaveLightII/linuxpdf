@@ -19,6 +19,9 @@ while IFS=' ' read -r op encoded size; do
             done | base64 -d > "$work/file"
             decoded=$?
             exec 3>&-
+            if [ "$(od -An -N4 -tx1 "$work/file" | tr -d ' \n')" = 7f454c46 ]; then
+                chmod u+x "$work/file"
+            fi
             if [ "$decoded" = 0 ] && [ "$(wc -c < "$work/file" | tr -d ' ')" = "$size" ] &&
                     ln "$work/file" "./$name"; then echo OK; else echo 'ERR Upload failed'; fi
             rm -f "$work/file"

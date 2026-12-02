@@ -86,6 +86,11 @@ function setupExchange(emulator, terminal, legacyDocument) {
                     new TextEncoder().encode(file.name).length > 255) throw Error("Invalid Alpine filename.");
             if (emulator.fs9p.read_dir("/").includes(file.name)) throw Error("That name already exists. Rename one of the files first.");
             await emulator.create_file("/" + file.name, bytes);
+            // Browser File objects carry no Unix permissions.
+            if (bytes[0] === 0x7f && bytes[1] === 69 && bytes[2] === 76 && bytes[3] === 70) {
+                const { id } = emulator.fs9p.SearchPath("/" + file.name);
+                emulator.fs9p.GetInode(id).mode |= 0o100;
+            }
             populate(file.name);
             message.textContent = "Uploaded /mnt/exchange/" + file.name;
         } catch (error) { message.textContent = error.message; }
@@ -140,7 +145,7 @@ async function openDocument() {
     let systemDisk;
     if (diskAttachment) {
         const layout = JSON.parse(new TextDecoder().decode(diskAttachment.content));
-        if (layout.size !== 256 * 1024 * 1024) throw Error("Unexpected Alpine system disk size.");
+        if (![256 * 1024 * 1024, 512 * 1024 * 1024].includes(layout.size)) throw Error("Unexpected Alpine system disk size.");
         const disk = new Uint8Array(layout.size);
         for (const [offset, block] of layout.blocks) disk.set(Uint8Array.fromBase64(block), offset);
         systemDisk = disk;
